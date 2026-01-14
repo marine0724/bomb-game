@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>BOMB 0.1 - The Alpha Test</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- React & ReactDOM -->
+    <script src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    <!-- Babel for JSX -->
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <!-- Lucide React (Correct CDN for React UMD) -->
+    <script src="https://unpkg.com/lucide-react@0.344.0/dist/umd/lucide-react.min.js"></script>
+    <style>
+        @keyframes shake {
+            0% { transform: translate(1px, 1px) rotate(0deg); }
+            10% { transform: translate(-1px, -2px) rotate(-1deg); }
+            20% { transform: translate(-3px, 0px) rotate(1deg); }
+            30% { transform: translate(3px, 2px) rotate(0deg); }
+            40% { transform: translate(1px, -1px) rotate(1deg); }
+            50% { transform: translate(-1px, 2px) rotate(-1deg); }
+            60% { transform: translate(-3px, 1px) rotate(0deg); }
+            70% { transform: translate(3px, 1px) rotate(-1deg); }
+            80% { transform: translate(-1px, -1px) rotate(1deg); }
+            90% { transform: translate(1px, 2px) rotate(0deg); }
+            100% { transform: translate(1px, -2px) rotate(-1deg); }
+        }
+        .animate-shake {
+            animation: shake 0.5s;
+            animation-iteration-count: infinite;
+        }
+        body {
+            background-color: black;
+            color: white;
+            user-select: none;
+            -webkit-tap-highlight-color: transparent;
+            overflow: hidden;
+        }
+        .scale-up-center {
+            animation: scale-up-center 0.4s cubic-bezier(0.390, 0.575, 0.565, 1.000) both;
+        }
+        @keyframes scale-up-center {
+            0% { transform: scale(0.5); }
+            100% { transform: scale(1); }
+        }
+    </style>
+</head>
+<body>
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useEffect, useRef } = React;
+        // Access icons from the global Lucide object provided by the UMD script
+        const { Bomb, Zap, Share2, RefreshCw, Trophy, Flame } = Lucide;
+
+        const App = () => {
+            const [gameState, setGameState] = useState('IDLE'); 
+            const [timeLeft, setTimeLeft] = useState(5.0);
+            const [isTimerVisible, setIsTimerVisible] = useState(true);
+            const [result, setResult] = useState(null);
+            const [extraLife, setExtraLife] = useState(0);
+            const [bestRecord, setBestRecord] = useState(9.99);
+            const [shouldShake, setShouldShake] = useState(false);
+
+            const timerRef = useRef(null);
+            const startTimeRef = useRef(null);
+
+            useEffect(() => {
+                const saved = localStorage.getItem('bomb_best_global');
+                if (saved) setBestRecord(parseFloat(saved));
+            }, []);
+
+            const startGame = () => {
+                setGameState('RUNNING');
+                setTimeLeft(5.0);
+                setIsTimerVisible(true);
+                setShouldShake(false);
+                startTimeRef.current = Date.now();
+
+                timerRef.current = setInterval(() => {
+                    const elapsed = (Date.now() - startTimeRef.current) / 1000;
+                    const remaining = 5.0 - elapsed;
+                    setTimeLeft(remaining);
+
+                    if (remaining <= 1.5) setIsTimerVisible(false);
+                    // Force stop if it goes too far
+                    if (remaining <= -1.5) handleStop(true);
+                }, 10);
+            };
+
+            const handleStop = (autoExplode = false) => {
+                clearInterval(timerRef.current);
+                const finalTime = timeLeft;
+                let status = '';
+                let color = '';
+
+                if (autoExplode || finalTime < 0) {
+                    status = 'EXPLODED';
+                    color = 'text-red-500';
+                    setShouldShake(true);
+                    if (window.Telegram?.WebApp?.HapticFeedback) {
+                        window.Telegram.WebApp.HapticFeedback.notificationOccurred('error');
+                    }
+                    setTimeout(() => setShouldShake(false), 500);
+                } else {
+                    if (window.Telegram?.WebApp?.HapticFeedback) {
+                        window.Telegram.WebApp.HapticFeedback.impactOccurred('heavy');
+                    }
+                    if (finalTime <= 0.1) {
+                        status = 'LEGENDARY ALPHA';
+                        color = 'text-yellow-400';
+                        setExtraLife(prev => prev + 1);
+                    } else if (finalTime <= 0.5) {
+                        status = 'BRAVE HEART';
+                        color = 'text-blue-400';
+                    } else {
+                        status = 'COWARD';
+                        color = 'text-slate-500';
+                    }
+                    if (finalTime < bestRecord) {
+                        setBestRecord(finalTime);
+                        localStorage.setItem('bomb_best_global', finalTime.toFixed(3));
+                    }
+                }
+                setResult({ time: finalTime, status, color });
+                setGameState('RESULT');
+            };
+
+            return (
+                <div className={`min-h-screen flex flex-col items-center justify-between p-8 overflow-hidden transition-colors duration-500 ${shouldShake ? 'animate-shake bg-red-900/20' : 'bg-black'}`}>
+                    {/* Top Status */}
+                    <div className="w-full flex justify-between items-center text-sm z-10">
+                        <div className="flex items-center gap-2 bg-zinc-900 px-4 py-2 rounded-full border border-zinc-800">
+                            <Trophy size={14} className="text-yellow-500" />
+                            <span>Best: {bestRecord === 9.99 ? 'None' : `${bestRecord.toFixed(3)}s`}</span>
+                        </div>
+                        <div className="flex items-center gap-2 bg-zinc-900 px-4 py-2 rounded-full border border-zinc-800">
+                            <Zap size={14} className="text-blue-400" />
+                            <span>Life: {extraLife}</span>
+                        </div>
+                    </div>
+
+                    {/* Main Bomb Area */}
+                    <div className="flex-1 flex flex-col items-center justify-center w-full gap-8 z-10">
+                        <div className={`relative transition-transform duration-75 ${gameState === 'RUNNING' ? 'scale-110' : ''}`}>
+                            {gameState === 'RESULT' && result.status === 'EXPLODED' ? (
+                                <div className="text-orange-500 animate-bounce">
+                                    <Flame size={120} />
+                                </div>
+                            ) : (
+                                <div className={`${gameState === 'RUNNING' ? 'text-red-600 animate-pulse' : 'text-zinc-700'}`}>
+                                    <Bomb size={120} />
+                                </div>
+                            )}
+                        </div>
+
+                        <div className="text-center h-32 flex flex-col justify-center">
+                            {gameState === 'IDLE' && (
+                                <p className="text-zinc-500 font-bold tracking-widest animate-pulse">HOLD TO ARM THE BOMB</p>
+                            )}
+                            {gameState === 'RUNNING' && (
+                                <div className="flex flex-col items-center">
+                                    <span className={`text-7xl font-mono font-black ${isTimerVisible ? 'text-white' : 'text-zinc-900'}`}>
+                                        {isTimerVisible ? timeLeft.toFixed(2) : '??.??'}
+                                    </span>
+                                    {!isTimerVisible && <p className="text-red-600 font-black mt-2 animate-pulse">TRUST YOUR GUT!</p>}
+                                </div>
+                            )}
+                            {gameState === 'RESULT' && (
+                                <div className="scale-up-center">
+                                    <h2 className={`text-4xl font-black mb-1 ${result.color}`}>{result.status}</h2>
+                                    {result.status === 'EXPLODED' ? (
+                                        <div className="flex flex-col items-center">
+                                            <p className="text-2xl font-mono text-red-500 font-bold">BOOM! 💥</p>
+                                            <p className="text-lg font-mono text-zinc-400">
+                                                {Math.abs(result.time).toFixed(3)}s OVER LIMIT
+                                            </p>
+                                        </div>
+                                    ) : (
+                                        <p className="text-3xl font-mono font-bold text-white">
+                                            {result.time.toFixed(3)}s LEFT
+                                        </p>
+                                    )}
+                                </div>
+                            )}
+                        </div>
+                    </div>
+
+                    {/* Control Area */}
+                    <div className="w-full max-w-xs pb-12 z-10">
+                        {gameState !== 'RESULT' ? (
+                            <button
+                                onMouseDown={gameState === 'IDLE' ? startGame : () => handleStop()}
+                                onTouchStart={gameState === 'IDLE' ? startGame : () => handleStop()}
+                                className={`w-full py-8 rounded-3xl font-black text-2xl transition-all active:scale-90 shadow-2xl outline-none select-none ${
+                                    gameState === 'IDLE' ? 'bg-red-600 shadow-red-900/40 text-white' : 'bg-yellow-500 text-black shadow-yellow-500/20'
+                                }`}
+                            >
+                                {gameState === 'IDLE' ? 'START' : 'STOP!'}
+                            </button>
+                        ) : (
+                            <div className="flex gap-4">
+                                <button 
+                                    onClick={() => setGameState('IDLE')} 
+                                    className="flex-1 bg-zinc-800 py-6 rounded-2xl flex flex-col items-center gap-1 active:scale-95 transition-transform border border-zinc-700"
+                                >
+                                    <RefreshCw size={24} />
+                                    <span className="text-xs font-bold uppercase">Retry</span>
+                                </button>
+                                <button 
+                                    onClick={() => {
+                                        const msg = result.status === 'EXPLODED' 
+                                            ? `I exploded by ${Math.abs(result.time).toFixed(3)}s! Can you do better?`
+                                            : `I stopped at ${result.time.toFixed(3)}s. Only an ALPHA can beat this!`;
+                                        const url = window.location.href;
+                                        window.open(`https://t.me/share/url?url=${encodeURIComponent(url)}&text=${encodeURIComponent(msg)}`);
+                                    }}
+                                    className="flex-[2] bg-white text-black py-6 rounded-2xl flex flex-col items-center gap-1 active:scale-95 transition-transform font-black shadow-lg"
+                                >
+                                    <Share2 size={24} />
+                                    <span className="text-xs uppercase">Provoke Friends</span>
+                                </button>
+                            </div>
+                        )}
+                    </div>
+
+                    {/* Rules Footer */}
+                    <div className="mt-4 text-[10px] text-zinc-600 flex gap-4 uppercase tracking-widest z-10 font-bold">
+                        <span>0.1s = Alpha</span>
+                        <span>0.5s = Brave</span>
+                        <span>Over 0.5s = Coward</span>
+                    </div>
+                </div>
+            );
+        };
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>
